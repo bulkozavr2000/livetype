@@ -32,6 +32,8 @@ def _data_dir() -> Path:
 
 
 DATA_DIR = _data_dir()
+# the data folder when there is no pointer: settings saved by old versions may name its models folder
+LOCAL_DEFAULT_MODELS = str(Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "LiveType" / "models")
 
 SAMPLE_RATE = 16_000
 
@@ -126,6 +128,9 @@ class Config:
                 data = {}
             if isinstance(data, dict):
                 cfg.update(migrate(data))
+        if cfg.models_dir == LOCAL_DEFAULT_MODELS and str(DATA_DIR / "models") != LOCAL_DEFAULT_MODELS:
+            # saved by a version from before the data folder moved: the models live in the data folder
+            cfg.models_dir = str(DATA_DIR / "models")
         return cfg
 
     def update(self, data: dict) -> None:
