@@ -141,7 +141,7 @@ class StreamEngine:
                 if end is _FLUSH:
                     delta += self._stream.flush()
                 self.decode_times.append(time.perf_counter() - t)
-            except Exception as e:  # the dictation goes on; finish() reports it
+            except Exception as e:  # the dictation goes on; the app reports self.error at stop
                 log.exception("streaming recognition failed")
                 self.error = e
                 delta = ""

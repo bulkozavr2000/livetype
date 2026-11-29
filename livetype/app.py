@@ -1210,7 +1210,13 @@ class App:
             outcome = typer.result or "timeout"
             stop_to_done = time.monotonic() - t1
             changes = count_changes(engine.live_text, final)
-            self._report(outcome, typer.detail, changes, typer.wait_reason)  # "done" right after the final apply
+            if getattr(engine, "error", None) is not None:
+                # recognition stopped part-way: what was typed may be incomplete, never say "Готово"
+                outcome = "asr_error"
+                self.ui.notice("Распознавание прервалось", "текст мог напечататься не полностью", kind="error")
+                self.ui.finish()
+            else:
+                self._report(outcome, typer.detail, changes, typer.wait_reason)  # "done" right after the final apply
             ended = True
             dec = engine.decode_times
             best = (processed or final) if final.strip() and typer.detail != "kept_live" else engine.live_text

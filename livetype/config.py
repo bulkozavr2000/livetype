@@ -67,6 +67,15 @@ OLD_DEFAULTS: dict[int, dict[str, object]] = {
 }
 
 
+def _int_or(value, default: int, allowed) -> int:
+    """A whole number from `allowed`, else `default` (for values edited by hand in config.json)."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return default
+    return n if n in allowed and not isinstance(value, bool) else default
+
+
 def migrate(data: dict) -> dict:
     """Settings read from an older file -> settings for this version (a new dict).
 
@@ -128,6 +137,8 @@ class Config:
                 data = {}
             if isinstance(data, dict):
                 cfg.update(migrate(data))
+        cfg.stream_context_ms = _int_or(cfg.stream_context_ms, 640, (160, 320, 640))
+        cfg.asr_threads = _int_or(cfg.asr_threads, 4, range(1, 65))
         if cfg.models_dir == LOCAL_DEFAULT_MODELS and str(DATA_DIR / "models") != LOCAL_DEFAULT_MODELS:
             # saved by a version from before the data folder moved: the models live in the data folder
             cfg.models_dir = str(DATA_DIR / "models")

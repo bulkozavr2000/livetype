@@ -112,3 +112,55 @@ def test_real_engine_dictation(model, monkeypatch, tmp_path, use_uia, live, cont
     if live:
         assert len(r.commit_log) >= 3  # it came in pieces while the audio was still playing
     assert r.stop_to_done_s < 6.0
+
+
+class _BreaksAfter:
+    """The real stream, but recognition fails after `seconds` of audio (e.g. out of memory)."""
+
+    def __init__(self, model, seconds):
+        self.model, self.limit = model, int(seconds * 16000)
+
+    def stream(self, ms, *a, **k):
+        inner, limit = self.model.stream(ms, *a, **k), self.limit
+        seen = [0]
+
+        class S:
+            def accept(self, audio):
+                seen[0] += len(audio)
+                if seen[0] > limit:
+                    raise MemoryError("test: recognition failed")
+                return inner.accept(audio)
+
+            def flush(self):
+                return inner.flush()
+
+        return S()
+
+
+def test_a_recognition_error_is_reported_not_called_done(model, monkeypatch, tmp_path):
+    wav = DATA / "ru_sample.wav"
+    if not wav.exists():
+        pytest.skip("tests/data/ru_sample.wav is missing")
+    cfg = config.Config()
+    cfg.use_uia = False
+    field = Field("")
+    FakeWin(monkeypatch, field)
+    monkeypatch.setattr(win, "InputWatcher", FakeWatcher)
+    monkeypatch.setattr(app_mod, "HISTORY_PATH", tmp_path / "history.jsonl")
+    a = App.__new__(App)
+    a.cfg, a.ui = cfg, FakeUi()
+    a.source_factory = lambda: FastSource(wav)
+    a.auto, a.once, a.debug = True, False, False
+    a.cmds, a.phase, a.last = queue.Queue(), "idle", None
+    a.text_processor, a.polish_job, a._restart = None, None, False
+    a.on_text_settings_changed, a.arm_cancel = (lambda: None), (lambda on: None)
+    a.live, a.final, a.vad = None, _BreaksAfter(model, 6), None
+    a.hotkey_vk, a.hold_down = 0, False
+    a.sounds = app_mod.Sounds(False)
+
+    a._session()
+
+    assert a.last.outcome == "asr_error"
+    kinds = [e for e in a.ui.events if e[0] in ("done", "notice")]
+    assert kinds and kinds[-1][0] == "notice" and kinds[-1][3] == "error", kinds
+    assert not any(e[0] == "done" for e in a.ui.events)

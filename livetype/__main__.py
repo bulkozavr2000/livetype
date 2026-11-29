@@ -61,9 +61,11 @@ def run_ipc(args: argparse.Namespace) -> int:
 
     from livetype import asr
 
-    if cfg.asr_model not in asr.MODELS or asr.models_missing(cfg.models_dir, cfg.asr_model):
-        if cfg.asr_model != "gigaam-v4" and not asr.models_missing(cfg.models_dir, "gigaam-v4"):
-            cfg.asr_model = "gigaam-v4"  # the chosen model is gone: use the default one
+    if cfg.asr_model not in asr.MODELS:
+        cfg.asr_model = "gigaam-v4"  # a name this version does not know: use the default model
+    elif (cfg.asr_model != "gigaam-v4" and asr.models_missing(cfg.models_dir, cfg.asr_model)
+          and not asr.models_missing(cfg.models_dir, "gigaam-v4")):
+        cfg.asr_model = "gigaam-v4"  # the chosen model is gone: use the default one
 
     def speech_progress(d: float, t: float, name: str = "speech") -> None:
         ui.emit("model_progress", model=name, downloaded_mb=round(d, 1), total_mb=round(t, 1), done=False)
@@ -183,6 +185,12 @@ def run_standalone(args: argparse.Namespace) -> int:
 
     setup_logging(console=args.debug)
     cfg = Config.load()
+    from livetype import asr
+
+    if cfg.asr_model not in asr.MODELS:
+        cfg.asr_model = "gigaam-v4"
+    if asr.models_missing(cfg.models_dir, cfg.asr_model):
+        asr.ensure_models(cfg.models_dir, cfg.asr_model)
     overlay = Overlay(hotkey_label=pretty_hotkey(cfg.hotkey))
 
     def source():
