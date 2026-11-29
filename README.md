@@ -34,7 +34,7 @@ live dictation in modern chat apps, but **in every Windows app** and **without t
 
 1. Download **LiveType-Setup-x.y.z.exe** from [Releases](https://github.com/bulkozavr2000/livetype/releases/latest) and run it.
    Windows may show "Windows protected your PC" (the installer is not code-signed): click **More info → Run anyway**.
-2. On first start LiveType downloads the speech model once (~250 MB). After that it works fully offline.
+2. On first start LiveType downloads the speech model once (~280 MB). After that it works fully offline.
 3. Click into any text field, press **Ctrl+Alt+D** and speak. Press it again to finish. **Esc** cancels.
 
 Requirements: Windows 10/11 (x64), a microphone, ~1.5 GB of disk space. No GPU needed — a 4-core laptop CPU is enough.

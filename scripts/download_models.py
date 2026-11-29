@@ -1,4 +1,4 @@
-"""Download the speech model once (~250 MB); after that LiveType works offline.
+"""Download the speech model once (~280 MB); after that LiveType works offline.
 
 The app does this by itself on first start. Models go to <data folder>\\models
 (LIVETYPE_HOME > %APPDATA%\\LiveType\\home.txt > %LOCALAPPDATA%\\LiveType).
