@@ -45,12 +45,12 @@ DEFAULT_RULES = [
 
 # settings the control panel may change (everything else is advanced, edit config.json)
 PANEL_KEYS = (
-    "hotkey", "activation_mode", "microphone", "live_typing", "final_check", "text_processing",
-    "text_model", "text_rules", "show_capsule", "sounds",
+    "hotkey", "activation_mode", "microphone", "live_typing", "stream_context_ms", "asr_model",
+    "text_processing", "text_model", "text_rules", "show_capsule", "sounds",
 )
 
 # version of the settings layout; Config.save writes it, Config.load migrates older files
-CONFIG_VERSION = 2
+CONFIG_VERSION = 3
 
 # Config.save writes every field, so an older settings file pins that version's defaults.
 # For each version: tuning defaults that changed after it (key -> the default it had).
@@ -90,8 +90,7 @@ class Config:
     hotkey: str = "ctrl+alt+d"  # also single keys like "RightAlt"; Ctrl+Alt+Space is taken on this PC
     activation_mode: str = "toggle"  # "toggle" (Старт-стоп) | "hold" (Удерживать хоткей)
     microphone: str | None = None  # None = system default, else device name
-    live_typing: bool = True  # type words while speaking (our live format)
-    final_check: bool = True  # re-recognize the whole recording at the end and fix the text
+    live_typing: bool = True  # type words while speaking (off: the text is inserted at stop)
     text_processing: bool = False  # extra pass by a local language model (Обработка текста)
     text_model: str = "light"  # "light" (Лёгкая) | "accurate" (Точная)
     text_rules: list = field(default_factory=lambda: [dict(r) for r in DEFAULT_RULES])
@@ -100,37 +99,11 @@ class Config:
 
     config_version: int = CONFIG_VERSION
 
-    # --- models ---
+    # --- recognition: GigaAM-v4 streaming (see livetype/gigaam_stream.py) ---
     models_dir: str = str(DATA_DIR / "models")
-    live_model: str = "gigaam-v3-e2e-ctc"  # fast, re-run every ~0.3 s while you speak
-    # final check of every finished chunk, and of the last one at stop ("smart" model; gigaam-v3-e2e-ctc works too)
-    final_model: str = "gigaam-v3-e2e-rnnt"
-    quantization: str = "int8"
-    live_threads: int = 4
-    final_threads: int = 2
-    quiet_gain: bool = False  # raise quiet speech (below about -50 dBFS) towards -26 dBFS before recognition
-
-    # --- live pass: splitting speech into phrases ---
-    vad_threshold: float = 0.4
-    vad_neg_threshold: float = 0.25
-    live_min_silence_s: float = 0.45  # a pause this long closes a phrase
-    decode_interval_s: float = 0.3
-    max_live_segment_s: float = 7.0  # longer phrases are cut at a word boundary
-    preroll_s: float = 0.25
-    tail_pad_s: float = 0.2
-
-    # --- recognizer: "type" = Type's own recognizer and model when Type is installed, else ours
-    recognizer: str = "type"
-    # --- live typing: the recording is cut at pauses, every segment is recognized and typed at once
-    segment_min_s: float = 2.0  # a segment closes at the first pause after this
-    segment_pause_s: float = 0.4  # ... of at least this long
-    segment_soft_max_s: float = 5.0  # after this, a shorter pause (0.2 s) closes it
-    segment_max_s: float = 15.0  # speech without any pause is cut here (at its quietest point)
-    # --- final pass: short padded chunks (long noisy chunks make the model drop whole phrases) ---
-    chunk_gap_s: float = 0.75  # pause that closes a chunk
-    chunk_soft_max_s: float = 8.0  # a chunk closes at the next pause after this; it never exceeds this + 0.5 s
-    chunk_pad_s: float = 0.2  # audio added around a chunk (never into the previous one; none at a cut)
-    stop_budget_s: float = 0.8  # at stop, wait at most this long for final results; late chunks keep the live text
+    asr_model: str = "gigaam-v4"  # "gigaam-v4" (русский и английский) | "gigaam-multilingual-v2" (21 язык)
+    stream_context_ms: int = 640  # live typing: how far the model looks ahead, 160 | 320 | 640 ms (640: fewest errors)
+    asr_threads: int = 4
 
     # --- typing ---
     use_uia: bool = True  # find our text in the field via UI Automation (keeps words together)
@@ -141,10 +114,6 @@ class Config:
     rewrite_max_chars: int = 250  # longest tail corrected with Backspace + retyping (no UI Automation)
     undelivered_wait_s: float = 8.0  # at stop, wait this long for the dictation's window to come back
     llm_idle_stop_s: float = 300.0  # stop the language-model server after this long unused
-
-    @property
-    def final_pass(self) -> bool:  # name used by the engine
-        return self.final_check
 
     @classmethod
     def load(cls, path: Path = CONFIG_PATH) -> Config:

@@ -1,6 +1,6 @@
 """End-to-end with the real UI: Electron shell (ui/) + Python engine, a WAV instead of the microphone.
 
-python tests/e2e_ui.py — hotkey, capsule, live typing, final fix in place.
+python tests/e2e_ui.py — hotkey, capsule, live typing with GigaAM-v4 streaming, the dictation ends "done".
 Settings live in a temporary folder, so the user's own settings are not touched.
 """
 
@@ -112,10 +112,8 @@ def main() -> int:
             "engine started by the UI and the hotkey worked": bool(info["start"]),
             "words typed while speaking (7 s)": len(str(info["field_at_7s"]).split()) >= 4,
             "UI never stole focus": bool(info["fg_is_target_while_listening"]),
-            # 0.3 applies corrections at pauses, so a clean finish reports "done"
-            "final fix applied in place": bool(done) and ("outcome=fixed" in done or "outcome=done" in done),
-            "comma fixed by the final pass": "посмотрим, насколько" in content,
-            "text accurate": wer(REF, content) <= 0.05,
+            "dictation done": bool(done) and "outcome=done" in done,
+            "text accurate": wer(REF, content) <= 0.08,
         }
     finally:
         if ui is not None:

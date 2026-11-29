@@ -113,7 +113,8 @@ const DEFAULT_SETTINGS = {
   activation_mode: "toggle",
   microphone: null,
   live_typing: true,
-  final_check: true,
+  stream_context_ms: 640,
+  asr_model: "gigaam-v4",
   text_processing: true,
   text_model: "light",
   text_rules: [
@@ -151,6 +152,7 @@ const state = {
   settings: structuredClone(DEFAULT_SETTINGS),
   devices: [],
   models: structuredClone(DEFAULT_MODELS),
+  speechModels: { "gigaam-v4": { label: "Русский (GigaAM-v4)", installed: true, size_mb: 0 } },
   dictation: "idle",
   detail: null,
   modelProgress: {}, // model -> {downloaded_mb, total_mb, done, error}
@@ -225,6 +227,7 @@ function snapshot() {
     settings: state.settings,
     devices: state.devices,
     models: state.models,
+    speechModels: state.speechModels,
     dictation: state.dictation,
     modelProgress: state.modelProgress,
     pendingModel: state.pendingModel,
@@ -325,6 +328,7 @@ function onEngineEvent(ev) {
       }
       if (Array.isArray(ev.devices)) state.devices = ev.devices;
       if (ev.models) state.models = mergeModels(ev.models);
+      if (ev.speech_models && typeof ev.speech_models === "object") state.speechModels = ev.speech_models;
       setDictation("idle", null);
       saveCache();
       break;
@@ -362,6 +366,9 @@ function onEngineEvent(ev) {
       break;
     case "model_progress":
       onModelProgress(ev);
+      break;
+    case "speech_models":
+      if (ev.models && typeof ev.models === "object") state.speechModels = ev.models;
       break;
     case "history":
       state.history = Array.isArray(ev.items) ? ev.items : [];
@@ -403,7 +410,9 @@ function onModelProgress(ev) {
     log(`model ${model} downloaded`);
     state.modelProgress = rest;
     // "speech" = first-start download of the recognition models, not a text-processing model
-    if (model !== "speech") state.models = mergeModels({ [model]: { installed: true } });
+    if (state.speechModels[model]) {
+      state.speechModels = { ...state.speechModels, [model]: { ...state.speechModels[model], installed: true } };
+    } else if (model !== "speech") state.models = mergeModels({ [model]: { installed: true } });
     if (state.pendingModel === model) {
       state.pendingModel = null;
       state.settings = { ...state.settings, text_model: model };

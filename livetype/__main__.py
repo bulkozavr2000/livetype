@@ -61,16 +61,21 @@ def run_ipc(args: argparse.Namespace) -> int:
 
     from livetype import asr
 
-    def speech_progress(d: float, t: float) -> None:
-        ui.emit("model_progress", model="speech", downloaded_mb=round(d, 1), total_mb=round(t, 1), done=False)
+    if cfg.asr_model not in asr.MODELS or asr.models_missing(cfg.models_dir, cfg.asr_model):
+        if cfg.asr_model != "gigaam-v4" and not asr.models_missing(cfg.models_dir, "gigaam-v4"):
+            cfg.asr_model = "gigaam-v4"  # the chosen model is gone: use the default one
 
-    def speech_done(error: str | None = None) -> None:
-        ui.emit("model_progress", model="speech", downloaded_mb=asr.DOWNLOAD_MB, total_mb=asr.DOWNLOAD_MB,
+    def speech_progress(d: float, t: float, name: str = "speech") -> None:
+        ui.emit("model_progress", model=name, downloaded_mb=round(d, 1), total_mb=round(t, 1), done=False)
+
+    def speech_done(error: str | None = None, name: str = "speech") -> None:
+        mb = asr.download_mb(cfg.asr_model) if cfg.asr_model in asr.MODELS else 0
+        ui.emit("model_progress", model=name, downloaded_mb=mb, total_mb=mb,
                 done=True, **({"error": error} if error else {}))
 
-    if asr.models_missing(cfg.models_dir):  # first start: download the speech models once
+    if asr.models_missing(cfg.models_dir, cfg.asr_model):  # first start: download the speech model once
         try:
-            asr.ensure_models(cfg.models_dir, speech_progress)
+            asr.ensure_models(cfg.models_dir, cfg.asr_model, speech_progress)
             speech_done()
         except Exception as e:
             logging.exception("speech model download failed")
@@ -86,7 +91,7 @@ def run_ipc(args: argparse.Namespace) -> int:
     except Exception:
         # a damaged model file (e.g. the disk filled up during an old download): fetch it again once
         logging.exception("speech models failed to load; checking the files")
-        if not asr.repair_models(cfg.models_dir, speech_progress):
+        if not asr.repair_models(cfg.models_dir, cfg.asr_model, speech_progress):
             raise
         speech_done()
         app = App(cfg, ui, source, debug=False, play_sounds=False)
@@ -96,6 +101,25 @@ def run_ipc(args: argparse.Namespace) -> int:
     hotkeys.ready.wait(3)
     app.hotkey_vk = next(iter(main_vks(cfg.hotkey)), 0)
     app.start()
+
+    def asr_model_changed() -> None:
+        """The panel chose another speech model: download it once if needed, then load it."""
+        name = cfg.asr_model
+
+        def work() -> None:
+            try:
+                if asr.models_missing(cfg.models_dir, name):
+                    asr.ensure_models(cfg.models_dir, name, lambda d, t: speech_progress(d, t, name))
+                    speech_done(name=name)
+                app.reload_recognizer()
+                ui.emit("speech_models", models=asr.status(cfg.models_dir))
+            except Exception as e:
+                logging.exception("speech model download failed")
+                speech_done(str(e), name=name)
+
+        threading.Thread(target=work, name="asr-download", daemon=True).start()
+
+    app.on_asr_model_changed = asr_model_changed
 
     def download_model(model: str) -> None:
         def work() -> None:

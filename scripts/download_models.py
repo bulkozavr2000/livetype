@@ -1,9 +1,9 @@
-"""Download the speech models once (~455 MB); after that LiveType works offline.
+"""Download the speech model once (~250 MB); after that LiveType works offline.
 
 The app does this by itself on first start. Models go to <data folder>\\models
 (LIVETYPE_HOME > %APPDATA%\\LiveType\\home.txt > %LOCALAPPDATA%\\LiveType).
 
-GigaAM v3 e2e (Sber, MIT): CTC (live pass) + RNNT (final check); Silero VAD (MIT).
+GigaAM-v4 (ai-sage, MIT): streaming ONNX export with int8 weights.
 """
 
 import sys
@@ -16,11 +16,12 @@ from livetype.config import Config  # noqa: E402
 
 
 def main() -> int:
-    models = Config().models_dir
-    if not models_missing(models):
-        print(f"models already in {models}")
+    cfg = Config.load()
+    models, name = cfg.models_dir, cfg.asr_model
+    if not models_missing(models, name):
+        print(f"{name} already in {models}")
         return 0
-    ensure_models(models, lambda d, t: print(f"\r{d:6.1f} / {t:.0f} MB", end="", flush=True))
+    ensure_models(models, name, lambda d, t: print(f"\r{d:6.1f} / {t:.0f} MB", end="", flush=True))
     print(f"\ndone: {models}")
     return 0
 

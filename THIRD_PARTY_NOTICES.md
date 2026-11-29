@@ -11,7 +11,7 @@ LiveType includes or downloads the following third-party work. Thank you to thei
 | **Electron** (with Chromium and its components) | desktop shell | MIT; Chromium's licenses are installed as `LICENSES.chromium.html` |
 | **Inter** typeface (Rasmus Andersson) | UI font (`ui/assets/fonts`) | SIL Open Font License 1.1 |
 | **Python 3.12** (Python Software Foundation) with the libraries of its Windows build: OpenSSL 3, libffi, bzip2, xz, zlib, SQLite, expat, Microsoft Visual C++ runtime | the engine's interpreter (bundled by PyInstaller) | PSF License; OpenSSL: Apache-2.0; others: see `licenses/python/LICENSE.txt` |
-| **onnx-asr** (Ilya Stupakov) | speech model runtime wrapper | MIT |
+| **SentencePiece** (Google) | turning the speech model's tokens into text | Apache-2.0 |
 | **ONNX Runtime** (Microsoft) and the components listed in its ThirdPartyNotices | neural network inference | MIT; see `licenses/onnxruntime/` |
 | **NumPy** with the bundled **OpenBLAS** and GCC runtime | audio arrays | BSD-3-Clause; OpenBLAS: BSD-3-Clause; GCC runtime: GPL-3.0 with the GCC Runtime Library Exception |
 | **sounddevice** with **PortAudio** | microphone input | MIT; PortAudio: MIT-style (see `licenses/sounddevice/portaudio-README.md`) |
@@ -26,8 +26,7 @@ only by the developer-mode tray icon (`python -m livetype`) and are not part of 
 
 | Component | Used for | License |
 |---|---|---|
-| **GigaAM v3** (Sber, salute-developers) — ONNX export by onnx-asr (istupakov/gigaam-v3-onnx) | speech recognition (live CTC + final RNNT) | MIT |
-| **Silero VAD** (Silero Team) — ONNX by onnx-asr (istupakov/silero-vad-onnx) | detecting speech and pauses | MIT |
+| **GigaAM-v4** (ai-sage / Sber, salute-developers) — official streaming ONNX export with 8-bit weights, attached to the LiveType release `models-2026-11` | speech recognition (Russian and English, streaming) | MIT |
 | **llama.cpp** (ggml-org) | runtime for the optional text-processing model | MIT |
 | **Qwen3.5-0.8B-GEC-KAZ-RUS-ENG** (Loqira Labs, base: Qwen) | text processing, "Light" model | Apache-2.0 |
 | **Qwen3-4B-Instruct-2507** (Qwen team; GGUF by Unsloth) | text processing, "Accurate" model | Apache-2.0 |

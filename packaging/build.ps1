@@ -3,7 +3,7 @@
 #   2. UI      -> Electron + engine packed by electron-builder (NSIS installer)
 # Usage: powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-Python <python.exe>] [-Work <dir>]
 # -Work: where the heavy build files go (default: <repo>\build). Speech models are NOT bundled:
-#        the app downloads them on first start (~455 MB, then works offline).
+#        the app downloads them on first start (~250 MB, then works offline).
 param(
     [string]$Python = "python",
     [string]$Work = "",
@@ -19,7 +19,7 @@ if (-not $SkipEngine) {
 & $Python -m PyInstaller --noconfirm --clean --console --name livetype-engine `
     --distpath (Join-Path $Work "engine") --workpath (Join-Path $Work "pyi-work") --specpath (Join-Path $Work "pyi-spec") `
     --paths $Repo --icon (Join-Path $Repo "assets\livetype.ico") `
-    --collect-all onnx_asr --collect-all sounddevice --collect-submodules livetype `
+    --collect-all sentencepiece --collect-all sounddevice --collect-submodules livetype `
     --hidden-import comtypes.stream --exclude-module pytest `
     --exclude-module tkinter --exclude-module _tkinter --exclude-module PIL --exclude-module pystray `
     --exclude-module huggingface_hub --exclude-module hf_xet `

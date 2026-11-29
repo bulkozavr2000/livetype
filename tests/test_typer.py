@@ -271,6 +271,18 @@ def test_clipboard_only_for_words_that_were_never_typed(monkeypatch):
     assert fw.clipboard == " три, четыре." and t.text == "раз два"
 
 
+def test_streaming_text_ending_mid_word_is_finished_without_a_rewrite(monkeypatch):
+    # GigaAM-v4 streams word pieces; the last piece (".") arrives together with the finish
+    t, typer, fw = _keys_typer(monkeypatch)
+    _do(typer, "add", "Привет. Это при")
+    _do(typer, "add", "мер на ноутбуке")
+    typer.feed("add", ".")
+    assert _finish(typer, "Привет. Это пример на ноутбуке.") == "done"
+    assert t.text == "Привет. Это пример на ноутбуке."
+    assert typer.detail == "same" and typer.applied == 0
+    assert not any(op[0] == "rewrite" for op in fw.sent)
+
+
 def test_partial_and_done_leave_the_clipboard_alone(monkeypatch):
     t, typer, fw = _keys_typer(monkeypatch)
     _do(typer, "add", "раз два")

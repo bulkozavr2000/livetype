@@ -227,6 +227,51 @@
     select.title = label;
   }
 
+  const STREAM_LABELS = { 160: "Быстрый", 320: "Средний", 640: "Точный" };
+
+  function renderRecognition(s) {
+    const live = Boolean(s.settings.live_typing);
+    $("row-stream").hidden = !live;
+    document.querySelector('[data-setting="live_typing"]').dataset.last = live ? "false" : "true";
+    const ms = [160, 320, 640].includes(Number(s.settings.stream_context_ms)) ? Number(s.settings.stream_context_ms) : 640;
+    $("stream-select").value = String(ms);
+    $("stream-label").textContent = STREAM_LABELS[ms];
+
+    const models = s.speechModels || {};
+    const ids = Object.keys(models);
+    const select = $("asr-select");
+    $("row-asr").hidden = ids.length < 2; // one model: nothing to choose
+    if (changed("asr-options", models)) {
+      select.replaceChildren(
+        ...ids.map((id) =>
+          el(
+            "option",
+            { value: id },
+            `${models[id].label || id}${models[id].installed ? "" : ` · ${formatSize(models[id].size_mb)} — скачать`}`
+          )
+        )
+      );
+    }
+    const current = s.settings.asr_model || "gigaam-v4";
+    select.value = models[current] ? current : ids[0] || "";
+    const progress = (s.modelProgress || {})[current];
+    const label = $("asr-label");
+    if (progress && !progress.done && !progress.error) {
+      const pct = progress.total_mb ? Math.min(100, Math.round((progress.downloaded_mb / progress.total_mb) * 100)) : 0;
+      label.textContent = `Скачиваем • ${pct}%`;
+      select.disabled = true;
+    } else if (progress && progress.error) {
+      label.textContent = "Не скачалась";
+      label.title = progress.error;
+      select.disabled = false;
+    } else {
+      const m = models[current];
+      label.textContent = m ? (m.label || current).replace(/\s*\(.*\)$/, "") : "Русский";
+      label.title = m ? m.label || "" : "";
+      select.disabled = false;
+    }
+  }
+
   function renderModel(s) {
     const on = Boolean(s.settings.text_processing);
     $("row-model").hidden = !on;
@@ -362,6 +407,7 @@
     renderMode(S);
     renderMic(S);
     renderSwitches(S);
+    renderRecognition(S);
     renderModel(S);
     renderChips(S);
     if (view === "history") renderHistory(S);
@@ -378,6 +424,11 @@
   onActivate($("row-hotkey"), startCapture);
   $("mode-select").addEventListener("change", (e) => setSetting("activation_mode", e.target.value === "hold" ? "hold" : "toggle"));
   $("mic-select").addEventListener("change", (e) => setSetting("microphone", e.target.value || null));
+  $("stream-select").addEventListener("change", (e) => setSetting("stream_context_ms", Number(e.target.value)));
+  $("asr-select").addEventListener("change", (e) => {
+    if (!S || !(S.speechModels || {})[e.target.value]) return;
+    setSetting("asr_model", e.target.value);
+  });
   onActivate($("row-history"), openHistory);
 
   document.querySelectorAll("[role=switch][data-setting]").forEach((cell) => {

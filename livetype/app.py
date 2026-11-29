@@ -22,10 +22,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from livetype import win
-from livetype.asr import Recognizer, StreamingVad
 from livetype.audio import Source
 from livetype.config import DATA_DIR, HISTORY_PATH, SAMPLE_RATE, Config
-from livetype.segment_engine import SegmentEngine as DictationEngine  # tests replace this name
+from livetype.stream_engine import StreamEngine as DictationEngine  # tests replace this name
 from livetype.textops import (
     common_affixes,
     common_suffix,
@@ -245,6 +244,12 @@ class Typer(threading.Thread):
         if kind == "add":
             self.raw += arg or ""
             self.goal = one_line(self.raw)
+            return
+        if arg is not None and one_line(arg) == self.goal:
+            # the same text as received word by word (a streaming engine): nothing to correct.
+            # remap would move `covered` over the untyped end of a word ("ноутбуке|.").
+            if kind == "finish":
+                self._finishing = True
             return
         if arg is not None:  # revise / finish with the engine's whole current text
             new = one_line(arg)
@@ -920,12 +925,14 @@ class App:
         self.text_processor = None  # set when the language-model pass is available
         self.polish_job: PolishJob | None = None
         self._restart = False  # the hotkey was pressed during the text pass
+        self._reload_after = False  # the speech model was switched during a dictation
         self.on_text_settings_changed: Callable[[], None] = lambda: None
+        self.on_asr_model_changed: Callable[[], None] = self.reload_recognizer
         self.arm_cancel: Callable[[bool], None] = lambda on: None  # Esc cancels while dictating
         t = time.perf_counter()
         self.live = None
+        self.vad = None
         self.final = self._load_recognizer(cfg)
-        self.vad = StreamingVad(cfg.models_dir)
         log.info("models loaded in %.1f s (%s)", time.perf_counter() - t, self.recognizer_name)
         self.hotkey_vk = 0
         self.hold_down = False  # hold mode: the hotkey is held right now
@@ -933,20 +940,20 @@ class App:
         self.thread = threading.Thread(target=self._worker, name="controller", daemon=True)
 
     def _load_recognizer(self, cfg: Config):
-        """Type's own recognizer and model when Type is installed (the same text Type types),
-        else our GigaAM v3 RNNT."""
-        if getattr(cfg, "recognizer", "type") == "type":
-            from livetype import type_runtime
-            if type_runtime.available():
-                try:
-                    rec = type_runtime.TypeAsr()
-                    rec.text(np.zeros(SAMPLE_RATE, dtype=np.float32))  # warm-up
-                    self.recognizer_name = "type"
-                    return rec
-                except Exception:
-                    log.exception("Type's recognizer failed to start, using GigaAM v3 RNNT")
-        self.recognizer_name = cfg.final_model
-        return Recognizer(cfg.final_model, cfg.models_dir, cfg.quantization, cfg.final_threads)
+        """GigaAM-v4 (or the multilingual model chosen in the panel), streaming ONNX."""
+        from livetype import asr
+
+        name = cfg.asr_model if cfg.asr_model in asr.MODELS else "gigaam-v4"
+        model = asr.load(cfg.models_dir, name, threads=int(getattr(cfg, "asr_threads", 4)))
+        s = model.stream(640)  # warm-up: the first run of a session is slow
+        s.accept(np.zeros(SAMPLE_RATE, dtype=np.float32))
+        s.flush()
+        self.recognizer_name = name
+        return model
+
+    def reload_recognizer(self) -> None:
+        """The panel switched the speech model: load it before the next dictation."""
+        self.cmds.put("reload")
 
     def start(self) -> None:
         self.thread.start()
@@ -986,10 +993,16 @@ class App:
             cmd = self.cmds.get()
             if cmd == "quit":
                 self._end_polish(wait=False)
-                close = getattr(self.final, "close", None)
-                if close:
-                    close()  # Type's recognizer runs in a process of its own
                 return
+            if cmd == "reload":
+                try:
+                    t = time.perf_counter()
+                    self.final = self._load_recognizer(self.cfg)
+                    log.info("speech model %s loaded in %.1f s", self.recognizer_name, time.perf_counter() - t)
+                except Exception:
+                    log.exception("speech model failed to load")
+                    self.ui.notice("Модель не загрузилась", self.cfg.asr_model, kind="error")
+                continue
             if cmd != "toggle":
                 continue
             try:
@@ -999,9 +1012,13 @@ class App:
                 log.exception("session failed")
                 self.ui.notice("Ошибка", str(e)[:120], kind="error")
             self.phase = "idle"
-            # presses made while the final check was running must not start a new dictation...
-            if "quit" in self._drain(self.cmds, 0):
+            # presses made while the text was being finished must not start a new dictation...
+            left = self._drain(self.cmds, 0)
+            if "quit" in left:
                 return
+            if "reload" in left or getattr(self, "_reload_after", False):  # the model was switched meanwhile
+                self._reload_after = False
+                self.cmds.put("reload")
             if self._restart:  # ...except one that stopped the text pass: it starts the next one
                 self._restart = False
                 self.cmds.put("toggle")
@@ -1045,8 +1062,8 @@ class App:
             self.polish_job = None
 
     def _make_engine(self, typer: Typer):
-        """Segments cut at pauses, each recognized as soon as it closes and typed at once
-        (SegmentEngine never revises; on_revise is passed for engines that do)."""
+        """The model's streaming text, typed as it comes (StreamEngine never revises;
+        on_revise is passed for engines that do)."""
         kwargs = {"on_commit": typer.add, "on_level": self._set_level}
         revising = _takes(DictationEngine, "on_revise")
         if revising:
@@ -1085,6 +1102,9 @@ class App:
         while worker.is_alive():
             worker.join(0.05)
             cmds = self._drain(self.cmds, 0) if not self.cmds.empty() else []
+            if "reload" in cmds:
+                self._reload_after = True
+                cmds = [c for c in cmds if c != "reload"]
             if "quit" in cmds:
                 self.cmds.put("quit")
             if cmds:
@@ -1148,6 +1168,8 @@ class App:
             try:
                 while True:
                     cmds = self._drain(self.cmds, 0) if not self.cmds.empty() else []
+                    if "reload" in cmds:
+                        self._reload_after = True
                     if "quit" in cmds:
                         self.cmds.put("quit")
                         break

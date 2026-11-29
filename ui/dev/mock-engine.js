@@ -25,7 +25,8 @@ let settings = {
   activation_mode: "toggle",
   microphone: null,
   live_typing: true,
-  final_check: true,
+  stream_context_ms: 640,
+  asr_model: "gigaam-v4",
   text_processing: true,
   text_model: "light",
   text_rules: [
@@ -146,9 +147,6 @@ function toggle() {
       setTimeout(() => {
         setState("done");
         history.unshift({ time: new Date().toISOString(), text: PHRASES.join(" ") });
-        if (settings.final_check) {
-          emit({ event: "notice", title: "Текст проверен", body: "Исправлено 2 места", kind: "success" });
-        }
         timers.push(setTimeout(() => state === "done" && setState("idle"), 900));
       }, PROCESSING_MS)
     );
@@ -246,7 +244,11 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 process.stdin.on("close", () => process.exit(0)); // the UI is gone
 
 setTimeout(() => {
-  emit({ event: "ready", version: "0.2.0-mock", hotkey_ok: true, settings, devices, models });
+  const speech_models = {
+    "gigaam-v4": { label: "Русский (GigaAM-v4)", installed: true, size_mb: 250 },
+    "gigaam-multilingual-v2": { label: "Мультиязычный (GigaAM Multilingual-v2)", installed: false, size_mb: 800 },
+  };
+  emit({ event: "ready", version: "0.2.0-mock", hotkey_ok: true, settings, devices, models, speech_models });
   emit({
     event: "notice",
     title: "LiveType готов",

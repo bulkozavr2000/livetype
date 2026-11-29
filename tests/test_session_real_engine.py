@@ -1,6 +1,6 @@
-"""App._session with the real engine and models (today's engine contract: on_commit only and
-finish() without a budget), a WAV as the microphone and a simulated field. No desktop, no real
-keystrokes: livetype.win's input functions are replaced by typer_sim.FakeWin."""
+"""App._session with the real engine and model (GigaAM-v4 streaming, StreamEngine), a WAV as the
+microphone and a simulated field. No desktop, no real keystrokes: livetype.win's input functions
+are replaced by typer_sim.FakeWin."""
 
 from __future__ import annotations
 
@@ -13,15 +13,14 @@ import pytest
 from typer_sim import FakeUi, FakeUia, FakeWatcher, FakeWin, Field
 
 from livetype import app as app_mod
-from livetype import config, win
+from livetype import asr, config, win
 from livetype.app import App, Typer
-from livetype.asr import Recognizer, StreamingVad
 from livetype.audio import load_wav
 from livetype.textops import one_line, wer
 from livetype.uia import Anchor
 
 DATA = Path(__file__).parent / "data"
-SPEED = 3.0  # the WAV is played 3x faster than real time
+SPEED = 1.5  # the WAV is played 1.5x faster than real time (the model keeps up by taking bigger steps)
 
 
 class FastSource:
@@ -52,20 +51,22 @@ class FastSource:
 
 
 @pytest.fixture(scope="module")
-def models():
+def model():
     cfg = config.Config()
-    return (Recognizer(cfg.live_model, cfg.models_dir, cfg.quantization, cfg.live_threads),
-            Recognizer(cfg.final_model, cfg.models_dir, cfg.quantization, cfg.final_threads),
-            StreamingVad(cfg.models_dir))
+    if asr.models_missing(cfg.models_dir, "gigaam-v4"):
+        pytest.skip("the GigaAM-v4 model is not downloaded")
+    return asr.load(cfg.models_dir, "gigaam-v4")
 
 
-@pytest.mark.parametrize("use_uia", [True, False])
-def test_real_engine_dictation_ends_as_the_final_text(models, monkeypatch, tmp_path, use_uia):
+@pytest.mark.parametrize("use_uia,live,context", [(True, True, 640), (False, True, 320), (True, False, 640)])
+def test_real_engine_dictation(model, monkeypatch, tmp_path, use_uia, live, context):
     wav = DATA / "ru_sample.wav"
     if not wav.exists():
         pytest.skip("tests/data/ru_sample.wav is missing")
     cfg = config.Config()
     cfg.use_uia = use_uia
+    cfg.live_typing = live
+    cfg.stream_context_ms = context
     field = Field("Заметка: ")
     fw = FakeWin(monkeypatch, field)
     typers: list[Typer] = []
@@ -90,9 +91,9 @@ def test_real_engine_dictation_ends_as_the_final_text(models, monkeypatch, tmp_p
     a.source_factory = lambda: FastSource(wav)
     a.auto, a.once, a.debug = True, False, False
     a.cmds, a.phase, a.last = queue.Queue(), "idle", None
-    a.text_processor, a.polish_job = None, None
+    a.text_processor, a.polish_job, a._restart = None, None, False
     a.on_text_settings_changed, a.arm_cancel = (lambda: None), (lambda on: None)
-    a.live, a.final, a.vad = models
+    a.live, a.final, a.vad = None, model, None
     a.hotkey_vk, a.hold_down = 0, False
     a.sounds = app_mod.Sounds(False)
 
@@ -100,18 +101,14 @@ def test_real_engine_dictation_ends_as_the_final_text(models, monkeypatch, tmp_p
 
     r, typer = a.last, typers[0]
     ref = (DATA / "ru_sample.txt").read_text(encoding="utf-8").replace("|", " ").strip()
-    print(f"\nmode={typer.mode} outcome={r.outcome}/{r.detail} revisions={r.revisions_applied}/"
-          f"{r.revisions_skipped} stop_to_done={r.stop_to_done_s:.2f}s final_pass={r.final_pass_s:.2f}s "
-          f"skip={typer.skip_reason!r}")
+    print(f"\nmode={typer.mode} live={live} context={context} outcome={r.outcome}/{r.detail} "
+          f"stop_to_done={r.stop_to_done_s:.2f}s commits={len(r.commit_log)} text={field.text[:120]!r}")
     assert fw.returns == 0 and fw.clipboard == "the user's own clipboard"
-    assert field.text.startswith("Заметка: ")
-    if use_uia or r.outcome == "done":
-        assert r.outcome == "done"
-        assert field.text == "Заметка: " + one_line(r.final_text)
-        assert wer(ref, field.text[len("Заметка: "):]) <= 0.05
-    else:
-        # today's engine corrects the whole text at stop: over 250 characters from the first
-        # change, Backspace is not used and the live text stays as it was typed
-        assert r.outcome == "partial" and "too long" in typer.skip_reason
-        assert field.text == "Заметка: " + one_line(r.live_text)
-    assert r.stop_to_done_s < 6.0  # the last segment, then the whole recording once more (~10% of its length)
+    assert r.outcome == "done"
+    # typed once, never rewritten: the field ends as the model's text
+    assert field.text == "Заметка: " + one_line(r.final_text)
+    assert r.final_text == r.live_text
+    assert wer(ref, field.text[len("Заметка: "):]) <= 0.08
+    if live:
+        assert len(r.commit_log) >= 3  # it came in pieces while the audio was still playing
+    assert r.stop_to_done_s < 6.0

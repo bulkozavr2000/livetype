@@ -19,6 +19,9 @@ REPO = Path(__file__).resolve().parents[1]
 BUILD_ONLY = {  # not shipped: build, test and standalone-mode-only packages
     "altgraph", "pefile", "pyinstaller", "pyinstaller-hooks-contrib", "pywin32-ctypes", "pytest", "pluggy",
     "iniconfig", "pygments", "colorama", "pillow", "pystray", "six", "setuptools", "pip", "wheel",
+    # left in the developer environment for the benchmarks of older versions, not used by the app
+    "onnx-asr", "huggingface-hub", "hf-xet", "tokenizers", "tqdm", "filelock", "fsspec", "pyyaml",
+    "idna", "typing-extensions", "anyio", "click", "h11", "httpcore2", "httpx2", "truststore",
 }
 MARKERS = ("LICEN", "COPYING", "NOTICE")
 
@@ -36,7 +39,7 @@ def main(out: Path) -> int:
     count = 0
     for dist in metadata.distributions():
         name = (dist.metadata["Name"] or "").strip()
-        if not name or name.lower() in BUILD_ONLY:
+        if not name or name.lower().replace("_", "-") in BUILD_ONLY:
             continue
         files = [f for f in (dist.files or []) if any(m in f.name.upper() for m in MARKERS)]
         dst_dir = out / name

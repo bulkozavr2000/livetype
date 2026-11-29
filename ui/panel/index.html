@@ -79,16 +79,34 @@
                     </div>
                   </section>
 
-                  <!-- live dictation (LiveType) -->
-                  <section class="item" aria-label="Живая диктовка">
+                  <!-- recognition and live typing (LiveType) -->
+                  <section class="item" aria-label="Распознавание">
                     <div class="container">
+                      <div class="cell cell-static" id="row-asr">
+                        <div class="cell-body"><span class="t-body">Распознавание</span></div>
+                        <div class="cell-end">
+                          <div class="select-wrap appshots-window-no-drag">
+                            <span class="dropdown" id="asr-label">Русский</span>
+                            <select class="native-select" id="asr-select" aria-label="Модель распознавания"></select>
+                          </div>
+                        </div>
+                      </div>
                       <div class="cell" role="switch" tabindex="0" data-setting="live_typing" aria-label="Печатать во время речи">
                         <div class="cell-body"><span class="t-body">Печатать во время речи</span></div>
                         <div class="cell-end"><span class="switch"></span></div>
                       </div>
-                      <div class="cell" role="switch" tabindex="0" data-setting="final_check" aria-label="Перепроверять в конце">
-                        <div class="cell-body"><span class="t-body">Перепроверять в конце</span></div>
-                        <div class="cell-end"><span class="switch"></span></div>
+                      <div class="cell cell-static" id="row-stream">
+                        <div class="cell-body"><span class="t-body">Режим</span></div>
+                        <div class="cell-end">
+                          <div class="select-wrap appshots-window-no-drag">
+                            <span class="dropdown" id="stream-label">Точный</span>
+                            <select class="native-select" id="stream-select" aria-label="Режим печати во время речи">
+                              <option value="160">Быстрый · 0,16 с</option>
+                              <option value="320">Средний · 0,32 с</option>
+                              <option value="640">Точный · 0,64 с</option>
+                            </select>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </section>

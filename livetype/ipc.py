@@ -132,7 +132,7 @@ def run(cfg: Config, app, hotkeys, models_status, download_model) -> None:
     hotkeys.on_capture_cancelled = lambda: ui.emit("hotkey_captured", hotkey=None)
     hotkeys.on_status = lambda ok, error: settings()
     ui.emit("ready", version=__version__, hotkey_ok=hotkeys.ok, settings=cfg.panel(),
-            devices=list_devices(), models=models_status())
+            devices=list_devices(), models=models_status(), speech_models=_speech_models(cfg))
 
     for line in sys.stdin:
         try:
@@ -157,6 +157,8 @@ def run(cfg: Config, app, hotkeys, models_status, download_model) -> None:
                 settings()
                 if "text_processing" in patch or "text_model" in patch:
                     app.on_text_settings_changed()
+                if "asr_model" in patch:
+                    app.on_asr_model_changed()
             elif cmd == "list_devices":
                 ui.emit("devices", devices=list_devices())
             elif cmd == "capture_hotkey":
@@ -173,6 +175,16 @@ def run(cfg: Config, app, hotkeys, models_status, download_model) -> None:
             log.exception("command %s failed", cmd)
             ui.emit("error", message=f"{cmd}: {e}")
     ui.closed.set()
+
+
+def _speech_models(cfg: Config) -> dict:
+    from livetype import asr
+
+    try:
+        return asr.status(cfg.models_dir)
+    except Exception:
+        log.exception("speech model status failed")
+        return {}
 
 
 def _vks(spec: str) -> set[int]:
